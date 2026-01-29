@@ -1,0 +1,20 @@
+from forecast.models import Transactions
+from django.contrib.auth.models import User
+import datetime
+
+user = User.objects.get(id=1)
+
+user 
+
+ds = datetime.date(2023, 10, 19)
+de = None
+transaction_1 = Transactions(label = 'Mortgage', date_start = ds, transaction = -600, date_end = de, occurrence = 'Monthly', user = user)
+# transaction_1 = Transactions(label = 'Mortgage', date_start = ds, transaction = -600, date_end = de, occurrence = 'Monthly', user_id = user.id)
+transaction_1.save()
+Transactions.objects.all()
+
+user.transactions_set
+
+user.transactions_set.all() 
+
+user.transactions_set.create(label = 'Gas bill', date_start = ds, transaction = -100, date_end = de, occurrence = 'Monthly')

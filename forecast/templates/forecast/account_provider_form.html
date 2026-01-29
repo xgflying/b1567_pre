@@ -1,0 +1,14 @@
+{% extends "forecast/base.html" %}
+{% load crispy_forms_tags %}
+
+{% block content %}
+    <div class="content-section">
+        <h2>{% if form.instance.pk %}Edit{% else %}New{% endif %} Account Provider</h2>
+        <form method="POST">
+            {% csrf_token %}
+            {{ form|crispy }}
+            <button class="btn btn-primary" type="submit">Save</button>
+            <a class="btn btn-secondary" href="{% url 'plot-settings' %}">Cancel</a>
+        </form>
+    </div>
+{% endblock content %}

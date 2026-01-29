@@ -1,0 +1,44 @@
+{% extends "forecast/base.html" %}
+{% load crispy_forms_tags %}
+
+{% block content %}
+    <div class="content-section">
+        <h2>Plot Settings</h2>
+        <div class="card mb-4">
+            <div class="card-header">
+                <h3 class="card-title">Account Providers</h3>
+            </div>
+            <div class="card-body">
+                <a href="{% url 'account-provider-create' %}" class="btn btn-primary mb-3">Add New Account Provider</a>
+
+                {% if account_providers %}
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Balance</th>
+                                <th>Last Modified</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for provider in account_providers %}
+                            <tr>
+                                <td>{{ provider.name }}</td>
+                                <td>{{ provider.balance }}</td>
+                                <td>{{ provider.datetime_last_modified|date:"F d, Y H:i" }}</td>
+                                <td>
+                                    <a href="{% url 'account-provider-update' provider.pk %}" class="btn btn-sm btn-info">Edit</a>
+                                    <a href="{% url 'account-provider-delete' provider.pk %}" class="btn btn-sm btn-danger">Delete</a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                {% else %}
+                    <p>No account providers added yet.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+{% endblock content %}

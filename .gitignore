@@ -1,0 +1,11 @@
+.idea
+django_project/__pycache__
+users/__pycache__
+users/migrations/__pycache__
+.DS_Store
+forecast/.DS_Store
+db.sqlite3
+**/migrations/**
+**/__pycache__
+!**/migrations/__init__.py
+workbook.py
