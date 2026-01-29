@@ -1,118 +1,130 @@
 import pandas as pd
 import datetime
 import forecast.line_graph.returnData as returnData
-import numpy as np
 
 
-def split_transactions_by_account(transactions_grouped_by_account, list_accounts, listDatesDaily):
-    for dic_transactions in transactions_grouped_by_account:
-        list_transactions = dic_transactions['transactions']
-        listLabel = []
-        for transaction in list_transactions:
-            listDatesOccur = returnData.returnListDatesOccur(transaction, listDatesDaily)
-            transaction['listDatesOccur'] = listDatesOccur
-            listLabel.append(transaction['label'])
-            dic_transactions['listLabel'] = listLabel
-            for account in list_accounts:
-                if account['id'] == dic_transactions['transactions'][0]['account_provider_from__id']:
-                    balance_current = float(account['balance'])
-                    account_name = account['name']
-                    dic_transactions['current_balance'] = balance_current
-                    dic_transactions['account_name'] = account_name
-                    dic_transactions['account_id'] = account['id']
-                    break
-    return transactions_grouped_by_account
+def _build_forecast_dates(date_range: int) -> tuple[list[datetime.date], pd.Index]:
+    today = datetime.date.today()
+    dates = [today + datetime.timedelta(days=i) for i in range(date_range)]
+    date_index = pd.Index([d.strftime("%Y-%m-%d") for d in dates], name="Date")
+    return dates, date_index
+
+
+def _accounts_to_df(list_accounts: list[dict]) -> pd.DataFrame:
+    accounts_df = pd.DataFrame(list_accounts)
+    if accounts_df.empty:
+        return accounts_df
+
+    accounts_df = accounts_df.rename(
+        columns={"id": "account_id", "name": "account_name", "balance": "balance"}
+    )
+    accounts_df["balance"] = accounts_df["balance"].astype(float)
+    return accounts_df[["account_id", "account_name", "balance"]].set_index("account_id")
+
+
+def _transactions_to_occurrences(
+    list_transactions: list[dict],
+    list_dates_daily: list[datetime.date],
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    date_set = set(list_dates_daily)
+    occurrence_rows: list[dict] = []
+    transfer_rows: list[dict] = []
+
+    for transaction in list_transactions:
+        dates_occur = returnData.returnListDatesOccur(transaction, list_dates_daily)
+        account_id = transaction.get("account_provider_from__id")
+        label = transaction.get("label")
+        amount = float(transaction.get("transaction") or 0)
+        account_provider_to = transaction.get("account_provider_to")
+        is_transfer = not pd.isna(account_provider_to) if "account_provider_to" in transaction else False
+
+        for d in dates_occur:
+            if d not in date_set:
+                continue
+            date_str = d.strftime("%Y-%m-%d")
+            occurrence_rows.append(
+                {"account_id": account_id, "Date": date_str, "label": label, "amount": amount}
+            )
+            if is_transfer:
+                transfer_rows.append(
+                    {"account_to": account_provider_to, "Date": date_str, "quantity": amount * -1.0}
+                )
+
+    occurrences_df = pd.DataFrame(occurrence_rows)
+    transfers_df = pd.DataFrame(transfer_rows)
+    return occurrences_df, transfers_df
+
+
+def _daily_amount_pivot(
+    occurrences_df: pd.DataFrame,
+    date_index: pd.Index,
+) -> pd.DataFrame:
+    if occurrences_df.empty:
+        return pd.DataFrame(index=date_index)
+
+    daily_amounts = (
+        occurrences_df.groupby(["account_id", "Date"], as_index=False)["amount"].sum()
+    )
+    pivot = (
+        daily_amounts.pivot(index="Date", columns="account_id", values="amount")
+        .reindex(date_index, fill_value=0)
+        .sort_index()
+    )
+    return pivot
+
+
+def _daily_transfer_pivot(
+    transfers_df: pd.DataFrame,
+    date_index: pd.Index,
+) -> pd.DataFrame:
+    if transfers_df.empty:
+        return pd.DataFrame(index=date_index)
+
+    daily_transfers = (
+        transfers_df.groupby(["account_to", "Date"], as_index=False)["quantity"].sum()
+    )
+    pivot = (
+        daily_transfers.pivot(index="Date", columns="account_to", values="quantity")
+        .reindex(date_index, fill_value=0)
+        .sort_index()
+    )
+    return pivot
 
 def main(list_transactions, list_accounts, dateRange):
+    list_dates_daily, date_index = _build_forecast_dates(int(dateRange))
+    listDates = date_index.tolist()
 
-    today = datetime.date.today()
-    listDatesDaily = []
-    for day_index in range(dateRange):
-        date = today + datetime.timedelta(days=day_index)
-        listDatesDaily.append(date)
+    accounts_df = _accounts_to_df(list_accounts)
+    if accounts_df.empty:
+        return listDates, []
 
-    df = pd.DataFrame(list_transactions)
-    transactions_grouped_by_account = [{'transactions': group.to_dict('records')} for _, group in df.groupby('account_provider_from__id')]
+    occurrences_df, transfers_df = _transactions_to_occurrences(
+        list_transactions, list_dates_daily
+    )
+    outgoing_pivot = _daily_amount_pivot(occurrences_df, date_index)
+    incoming_pivot = _daily_transfer_pivot(transfers_df, date_index)
 
-    transactions_grouped_by_account = split_transactions_by_account(transactions_grouped_by_account,
-                                                                    list_accounts,
-                                                                    listDatesDaily)
+    account_name_and_balances: list[dict] = []
+    balance_series_by_account: dict[int, pd.Series] = {}
+    zeros = pd.Series(0.0, index=date_index)
 
-    # Loop the dates instead of the dictionary
-    for dic_transactions in transactions_grouped_by_account:
-        list_transactions = dic_transactions['transactions']
-        list_dates_all_transactions = []
-        list_dates_all_transfers = []
-        for date in listDatesDaily:
-            transactions_for_one_date, transfers_for_one_date = returnData.return_transactions_for_one_date(list_transactions, date, dic_transactions['listLabel'])
-            list_dates_all_transactions.append(transactions_for_one_date.copy())
-            list_dates_all_transfers.append(transfers_for_one_date.copy())
-        dic_transactions['list_dates_all_transactions'] = list_dates_all_transactions
-        dic_transactions['list_dates_all_transfers'] = list_dates_all_transfers
+    for account_id, row in accounts_df.iterrows():
+        current_balance = float(row["balance"])
+        outgoing = outgoing_pivot[account_id] if account_id in outgoing_pivot.columns else zeros
+        incoming = incoming_pivot[account_id] if account_id in incoming_pivot.columns else zeros
 
-    # Calculate the balance for each forecasted day (dfSum)
-    for dic_transactions in transactions_grouped_by_account:
-        list_transactions = dic_transactions['transactions']
-        df = pd.DataFrame.from_dict(dic_transactions['list_dates_all_transactions'])
-        df = df.set_index('Date')
-        df = df.astype(float)
+        daily_delta = outgoing + incoming
+        balances = current_balance + daily_delta.cumsum()
 
-        df['Sum'] = df.sum(axis='columns')
-        dfSum = df[['Sum']].copy()
-        dic_transactions['dfSum'] = dfSum
-        dic_transactions['sumTopCell'] = dfSum.loc[listDatesDaily[0].strftime("%Y-%m-%d"),'Sum']
+        balance_series_by_account[account_id] = balances
+        account_name_and_balances.append(
+            {"account": row["account_name"], "list_balance": balances.tolist()}
+        )
 
-    # Now handle transfers between accounts
-    list_transfer_updates = []
-    for dic_transactions in transactions_grouped_by_account:
-        list_transactions = dic_transactions['transactions']
-        list_dates_all_transfers = dic_transactions['list_dates_all_transfers']
-        # Check if the account_provider_to key exists
-        for all_transfers_one_date in list_dates_all_transfers:
-            for transfer in all_transfers_one_date.values():
-                if isinstance(transfer, dict):
-                    quantity = float(transfer['quantity'])
-                    account_provider_to = transfer['account_provider_to']
-                    date = all_transfers_one_date['Date']
-                    list_transfer_updates.append({'account_provider_to': account_provider_to, 'quantity': quantity, 'date': date})
-
-
-
-
-    dfSum = pd.DataFrame()
-    for dic_transactions in transactions_grouped_by_account:
-        dfSum = dic_transactions['dfSum']
-        dfSum.loc[listDatesDaily[0].strftime("%Y-%m-%d"),'Sum'] = dic_transactions['sumTopCell'] + dic_transactions['current_balance']
-        dfSum = dfSum.cumsum()
-
-        listBalance = dfSum['Sum'].tolist()
-        dic_transactions['listBalance'] = listBalance
-
-    listDates = dfSum.index.tolist()
-
-    for dic_transactions in transactions_grouped_by_account:
-
-        for balance_index, (balance, date) in enumerate(zip(dic_transactions['listBalance'], listDates)):
-
-            for transfer in list_transfer_updates:
-                if transfer['account_provider_to'] == dic_transactions['account_id']:
-                    if transfer['date'] == date:
-                        for i in range(balance_index, len(dic_transactions['listBalance'])):
-                            dic_transactions['listBalance'][i] += transfer['quantity']
-
-    if len(transactions_grouped_by_account) > 1:
-        listBalanceSum = []
-        for i in range(len(listDates)):
-            value = 0
-            for dic_transactions in transactions_grouped_by_account:
-                value += dic_transactions['listBalance'][i]
-            listBalanceSum.append(value)
-
-        dic_transaction_sum = {'account_name': 'Net Worth', 'listBalance': listBalanceSum}
-        transactions_grouped_by_account.append(dic_transaction_sum)
-
-
-
-    account_name_and_balances = [{'account': dic_transactions['account_name'], 'list_balance': dic_transactions['listBalance']} for dic_transactions in transactions_grouped_by_account]
+    if len(balance_series_by_account) > 1:
+        net_worth = pd.DataFrame(balance_series_by_account).sum(axis=1)
+        account_name_and_balances.append(
+            {"account": "Net Worth", "list_balance": net_worth.tolist()}
+        )
 
     return listDates, account_name_and_balances

@@ -1,0 +1,100 @@
+[
+  {
+    "rubric_id": "R01",
+    "rubric_content": "forecast/line_graph/main.py 中的 main() 必须被拆分为多个可复用的小函数，并在 main() 内调用这些函数。",
+    "type": "Readability & Maintainability",
+    "necessity": "Explicit",
+    "rationale": "题目明确要求将 main.py 的 main 函数拆分以调用更小的函数；可通过静态检查 main.py 中 helper 函数定义与 main() 调用点进行验证。"
+  },
+  {
+    "rubric_id": "R02",
+    "rubric_content": "主计算流程必须以 pandas DataFrame/Series 为主要中间表示，而不是以“按天构造的字典列表”作为核心数据结构。",
+    "type": "Instruction Following",
+    "necessity": "Explicit",
+    "rationale": "题目明确要求使用 pandas objects 代替 lists of dictionaries；可通过检查是否使用 pivot/groupby/cumsum 等 DataFrame/Series 操作、以及是否移除旧的 list_dates_all_transactions/list_dates_all_transfers 构造来验证。"
+  },
+  {
+    "rubric_id": "R03",
+    "rubric_content": "main() 的返回值结构必须保持为 (listDates, account_name_and_balances)，且 account_name_and_balances 元素必须包含 account 与 list_balance 字段。",
+    "type": "Correctness",
+    "necessity": "Implicit",
+    "rationale": "该函数被视图层调用并用于 JSON 序列化渲染；保持接口不变可避免回归。可通过静态检查 forecast/views.py 的调用方式与 main.py 的 return 结构验证。"
+  },
+  {
+    "rubric_id": "R04",
+    "rubric_content": "生成的 listDates 必须与 dateRange 对齐，长度必须等于 dateRange，且日期必须以 YYYY-MM-DD 字符串形式返回。",
+    "type": "Correctness",
+    "necessity": "Implicit",
+    "rationale": "前端绘图需要稳定、可序列化的日期轴；可通过检查 date_index 构造逻辑与 listDates = date_index.tolist() 进行验证。"
+  },
+  {
+    "rubric_id": "R05",
+    "rubric_content": "每个账户的余额序列必须以“当前余额 + 每日净变动的累计和”计算，且每日净变动应包含该账户的支出/收入与跨账户转账影响。",
+    "type": "Correctness",
+    "necessity": "Implicit",
+    "rationale": "这是折线预测的核心业务逻辑；可通过静态检查 daily_delta 的组成（outgoing + incoming）以及 balances 的计算（current_balance + cumsum）验证。"
+  },
+  {
+    "rubric_id": "R06",
+    "rubric_content": "跨账户转账必须以“转出账户减少、转入账户增加”的方式反映在对应日期及之后的余额序列中。",
+    "type": "Correctness",
+    "necessity": "Implicit",
+    "rationale": "原逻辑通过对转入账户后续余额逐项加数量实现；新实现需等价。可通过检查 transfers_df 的 quantity 符号以及 incoming_pivot 按 account_to 聚合并参与余额累计验证。"
+  },
+  {
+    "rubric_id": "R07",
+    "rubric_content": "当存在两个及以上账户时，必须额外输出一条 account 为 “Net Worth” 的序列，且其值必须是各账户余额序列逐日求和。",
+    "type": "Correctness",
+    "necessity": "Implicit",
+    "rationale": "仓库当前行为会在多账户时输出净资产曲线；可通过检查是否在账户数>1 时构造 Net Worth 且用 DataFrame 求和生成验证。"
+  },
+  {
+    "rubric_id": "R08",
+    "rubric_content": "重构后不得引入未使用的依赖导入（例如 numpy），并应移除原 main.py 中不再需要的中间变量与循环结构。",
+    "type": "Readability & Maintainability",
+    "necessity": "Implicit",
+    "rationale": "减少无关代码有助于“更简单、更少行”的目标；可通过静态检查 import 列表与是否仍存在旧的多重循环与无用字段写入验证。"
+  },
+  {
+    "rubric_id": "R09",
+    "rubric_content": "重构不得改变 forecast/views.py 中对 line_graph.main 的调用方式与上下文数据键名（x_axis/plots）。",
+    "type": "Correctness",
+    "necessity": "Implicit",
+    "rationale": "这是渲染链路的关键耦合点，改动会导致页面无法展示；可通过静态对比 views.py 调用点与 main.py 函数签名/返回验证。"
+  },
+  {
+    "rubric_id": "R10",
+    "rubric_content": "代码必须能处理空账户列表：当 list_accounts 为空时，main() 应返回 (listDates, []) 而不抛异常。",
+    "type": "Correctness",
+    "necessity": "Implicit",
+    "rationale": "视图层可能在用户尚未创建账户时调用预测逻辑；可通过静态检查 accounts_df.empty 分支与返回值验证。"
+  },
+  {
+    "rubric_id": "R11",
+    "rubric_content": "交易 occurrence 生成发生日期时，必须复用现有 returnData.returnListDatesOccur 以保持与历史行为一致。",
+    "type": "Correctness",
+    "necessity": "Implicit",
+    "rationale": "复用既有函数可避免引入新偏差；可通过检查 main.py 是否调用 returnListDatesOccur 验证。"
+  },
+  {
+    "rubric_id": "R12",
+    "rubric_content": "基于 pandas 的聚合必须对同一账户同一天的多笔交易进行求和聚合，避免覆盖或重复累加错误。",
+    "type": "Correctness",
+    "necessity": "Implicit",
+    "rationale": "原实现按 label 列展开后再按行求和，存在隐式“同日总额”的需求；可通过检查 groupby(['account_id','Date']).sum() 再 pivot 的流程验证。"
+  },
+  {
+    "rubric_id": "R13",
+    "rubric_content": "实现应避免在 dateRange × 交易数 的双重循环中构造大型中间结构，核心计算应依赖 pandas 向量化操作完成。",
+    "type": "Efficiency & performance",
+    "necessity": "Implicit",
+    "rationale": "题目倾向更简单更少代码，同时该页面可能在较大 dateRange 下运行；可通过静态检查是否使用 pivot/cumsum 等向量化步骤、以及是否移除按天构造 dict 列表验证。"
+  },
+  {
+    "rubric_id": "R14",
+    "rubric_content": "实现不得引入新的安全风险：不得记录用户敏感数据、不得在日志中输出交易明细或账户余额。",
+    "type": "Security",
+    "necessity": "Implicit",
+    "rationale": "财务数据属于敏感信息；可通过静态检查是否新增 print/log 语句与字符串拼接输出敏感字段验证。"
+  }
+]

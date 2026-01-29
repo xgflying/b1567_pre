@@ -1,6 +1,18 @@
 # Finance Forecaster
 
 ## Developing the Repository
+### 本地运行
+#### 创建虚拟环境并安装依赖
+``` 
+    python -m venv venv
+    source venv/bin/activate
+    pip install -r requirements.txt
+```
+#### 运行本地服务器
+- 运行成功后访问 http://127.0.0.1:8000/ 即可
+```bash
+python manage.py runserver
+```
 
 ### Dependencies
 

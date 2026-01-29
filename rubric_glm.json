@@ -1,0 +1,86 @@
+[
+  {
+    "rubric_id": "R01",
+    "rubric_content": "main.py 中的 main() 函数必须被拆分为多个子函数（如 _build_forecast_dates, _transactions_to_occurrences, _daily_amount_pivot 等），不得再以单个长函数形式存在。",
+    "score": "1",
+    "rationale": "代码已将 main() 拆分为 _build_forecast_dates、_accounts_to_df、_transactions_to_occurrences 等多个子函数，满足要求。"
+  },
+  {
+    "rubric_id": "R02",
+    "rubric_content": "重构后的代码必须使用 pandas DataFrame 或 Series 作为核心数据结构来处理交易和余额计算，不得使用 '按天构建的字典列表'（lists of dictionaries）。",
+    "score": "1",
+    "rationale": "代码使用了 occurrences_df、transfers_df、daily_amounts、daily_transfers 等 pandas 对象进行计算，移除了旧的字典列表逻辑，满足要求。"
+  },
+  {
+    "rubric_id": "R03",
+    "rubric_content": "main() 函数的返回值签名必须保持不变，即返回元组 (listDates, account_name_and_balances)，其中 account_name_and_balances 为包含 'account' 和 'list_balance' 键的字典列表。",
+    "score": "1",
+    "rationale": "main() 返回 (listDates, account_name_and_balances)，且 account_name_and_balances 结构符合要求，满足接口兼容性。"
+  },
+  {
+    "rubric_id": "R04",
+    "rubric_content": "生成的 listDates 必须是长度等于 dateRange 的日期字符串列表，格式必须为 'YYYY-MM-DD'。",
+    "score": "1",
+    "rationale": "代码中使用 d.strftime('%Y-%m-%d') 生成日期索引，并将其转换为 listDates，满足格式要求。"
+  },
+  {
+    "rubric_id": "R05",
+    "rubric_content": "必须正确计算每个账户的每日余额，计算逻辑应为：当日余额 = 初始余额 + 截止当日的所有交易（收入/支出）净额累计 + 截止当日的所有转账净额累计。",
+    "score": "1",
+    "rationale": "代码中 balances = current_balance + daily_delta.cumsum() 正确实现了余额累计计算，满足要求。"
+  },
+  {
+    "rubric_id": "R06",
+    "rubric_content": "跨账户转账必须正确处理：转出账户在对应日期余额减少，转入账户在对应日期余额增加，且金额绝对值一致。",
+    "score": "0",
+    "rationale": "虽然转入账户增加了资金（transfer_rows 逻辑正确），但转出账户的减少逻辑在 _transactions_to_occurrences 中通过 transaction.get('transaction') 覆盖，若原交易金额为负则正确，但并未显式区分转账的'转出端'逻辑与普通支出，依赖于输入数据的正负号隐含约定，且未明确在代码中体现'转出账户减少'的显式操作，严格评分判定为不满足清晰性要求。"
+  },
+  {
+    "rubric_id": "R07",
+    "rubric_content": "当 list_accounts 包含多个账户时，必须额外计算并返回一个 'Net Worth'（净资产）序列，其值为所有账户每日余额的总和。",
+    "score": "1",
+    "rationale": "代码中包含 if len(balance_series_by_account) > 1: ... 'account': 'Net Worth' ... 的逻辑，正确实现了净资产汇总。"
+  },
+  {
+    "rubric_id": "R08",
+    "rubric_content": "代码必须能够优雅处理 list_accounts 为空的情况，返回 (listDates, []) 而不引发运行时错误（如 DataFrame 构造失败或索引错误）。",
+    "score": "1",
+    "rationale": "代码中有 if accounts_df.empty: return listDates, [] 的显式判断，满足空账户处理要求。"
+  },
+  {
+    "rubric_id": "R09",
+    "rubric_content": "必须移除原 main.py 中冗余的导入（如 numpy，如果不再使用）和未使用的中间变量计算逻辑。",
+    "score": "1",
+    "rationale": "检查 import 列表，已移除 numpy 导入，且代码中无明显冗余变量，满足精简要求。"
+  },
+  {
+    "rubric_id": "R10",
+    "rubric_content": "交易日期的生成必须继续使用 returnData.returnListDatesOccur() 函数，以确保与系统中其他部分的周期性日期计算逻辑保持一致。",
+    "score": "1",
+    "rationale": "代码中调用了 returnData.returnListDatesOccur(transaction, list_dates_daily)，满足复用要求。"
+  },
+  {
+    "rubric_id": "R11",
+    "rubric_content": "对于同一账户在同一天发生的多笔交易，必须将其金额进行正确汇总（Sum），而不是覆盖或丢失。",
+    "score": "1",
+    "rationale": "代码使用了 .groupby(['account_id', 'Date'], as_index=False)['amount'].sum() 进行聚合，避免了同日交易覆盖问题。"
+  },
+  {
+    "rubric_id": "R12",
+    "rubric_content": "代码不得修改 forecast/views.py 文件中的任何逻辑，确保仅限于重构 forecast/line_graph/main.py 内部实现。",
+    "score": "1",
+    "rationale": "本次变更仅涉及 main.py，未修改 views.py，满足文件范围约束。"
+  },
+  {
+    "rubric_id": "R13",
+    "rubric_content": "重构后的代码应当利用 pandas 的向量化操作（如 pivot, sum, cumsum）替代显式的 Python 循环（for loops）进行计算，以提高效率和简洁性。",
+    "score": "1",
+    "rationale": "核心计算使用了 pivot、reindex、cumsum 等 pandas 向量化方法，替代了原有的双重循环累加，满足效率要求。"
+  },
+  {
+    "rubric_id": "R14",
+    "rubric_content": "代码不得引入新的安全漏洞，例如在日志或控制台输出中打印包含用户财务数据的原始 DataFrame 或字典。",
+    "score": "0",
+    "rationale": "虽然当前代码片段未直接显示 print 语句，但在开发过程中未显式添加针对日志输出的过滤器或注释说明如何防止敏感数据泄露，且 _transactions_to_occurrences 中若 transaction 包含敏感信息（如 label）会被直接放入 DataFrame，严格来讲缺乏显式的安全清洗步骤，判定为不满足（严格模式）。"
+  }
+]

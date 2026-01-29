@@ -1,0 +1,2 @@
+# Prompt
+The main function in main.py is too long, I want to split it up to call smaller functions. I also want to use pandas objects instead of lists of dictionaries. If possible make the rewrite simpler and with less lines of code.

@@ -1,0 +1,100 @@
+[
+  {
+    "rubric_id": "R01",
+    "rubric_content": "main.py 中的 main() 函数必须被拆分为多个子函数（如 _build_forecast_dates, _transactions_to_occurrences, _daily_amount_pivot 等），不得再以单个长函数形式存在。",
+    "type": "Readability & Maintainability",
+    "necessity": "Explicit",
+    "rationale": "题目明确要求将 main 函数拆分为更小的函数调用；可通过静态分析 main.py 的函数定义数量和 main() 函数体的行数/调用结构进行验证。"
+  },
+  {
+    "rubric_id": "R02",
+    "rubric_content": "重构后的代码必须使用 pandas DataFrame 或 Series 作为核心数据结构来处理交易和余额计算，不得使用 '按天构建的字典列表'（lists of dictionaries）。",
+    "type": "Instruction Following",
+    "necessity": "Explicit",
+    "rationale": "题目明确要求使用 pandas objects 代替 lists of dictionaries；可通过检查代码中是否移除了旧的字典列表构造逻辑，并使用了 pd.DataFrame/pd.Series 进行数据处理来验证。"
+  },
+  {
+    "rubric_id": "R03",
+    "rubric_content": "main() 函数的返回值签名必须保持不变，即返回元组 (listDates, account_name_and_balances)，其中 account_name_and_balances 为包含 'account' 和 'list_balance' 键的字典列表。",
+    "type": "Correctness",
+    "necessity": "Implicit",
+    "rationale": "forecast/views.py 依赖此特定返回值格式进行 JSON 序列化和前端渲染；改变接口将导致应用崩溃。可通过检查 main() 的 return 语句结构进行验证。"
+  },
+  {
+    "rubric_id": "R04",
+    "rubric_content": "生成的 listDates 必须是长度等于 dateRange 的日期字符串列表，格式必须为 'YYYY-MM-DD'。",
+    "type": "Correctness",
+    "necessity": "Implicit",
+    "rationale": "前端图表组件（Chart.js 或类似）需要特定格式的日期轴标签；格式错误会导致图表X轴显示异常。可通过检查日期生成和格式化逻辑（如 strftime）进行验证。"
+  },
+  {
+    "rubric_id": "R05",
+    "rubric_content": "必须正确计算每个账户的每日余额，计算逻辑应为：当日余额 = 初始余额 + 截止当日的所有交易（收入/支出）净额累计 + 截止当日的所有转账净额累计。",
+    "type": "Correctness",
+    "necessity": "Implicit",
+    "rationale": "这是财务预测的核心功能；需确保使用 cumsum() 或等效逻辑正确累积每日变动，并加上账户初始余额。可通过检查余额计算逻辑（balance + daily_delta.cumsum()）验证。"
+  },
+  {
+    "rubric_id": "R06",
+    "rubric_content": "跨账户转账必须正确处理：转出账户在对应日期余额减少，转入账户在对应日期余额增加，且金额绝对值一致。",
+    "type": "Correctness",
+    "necessity": "Implicit",
+    "rationale": "转账涉及两个账户的资金变动；原逻辑通过负数表示转出，正数表示转入。需检查转账处理逻辑是否在两个账户的 DataFrame 列中分别产生了正负影响。"
+  },
+  {
+    "rubric_id": "R07",
+    "rubric_content": "当 list_accounts 包含多个账户时，必须额外计算并返回一个 'Net Worth'（净资产）序列，其值为所有账户每日余额的总和。",
+    "type": "Correctness",
+    "necessity": "Implicit",
+    "rationale": "保留原有的净资产汇总功能对用户至关重要；可通过检查是否在账户数 > 1 时执行了按行求和（sum(axis=1)）并添加了 'Net Worth' 条目来验证。"
+  },
+  {
+    "rubric_id": "R08",
+    "rubric_content": "代码必须能够优雅处理 list_accounts 为空的情况，返回 (listDates, []) 而不引发运行时错误（如 DataFrame 构造失败或索引错误）。",
+    "type": "Correctness",
+    "necessity": "Implicit",
+    "rationale": "用户可能尚未添加任何账户，系统不应因此崩溃；可通过静态检查代码中是否有针对空账户列表的防御性判断（如 if accounts_df.empty）来验证。"
+  },
+  {
+    "rubric_id": "R09",
+    "rubric_content": "必须移除原 main.py 中冗余的导入（如 numpy，如果不再使用）和未使用的中间变量计算逻辑。",
+    "type": "Readability & Maintainability",
+    "necessity": "Implicit",
+    "rationale": "题目要求代码更简单、行数更少；清理无用代码和依赖是重构的应有之义。可通过检查 import 列表和变量使用情况验证。"
+  },
+  {
+    "rubric_id": "R10",
+    "rubric_content": "交易日期的生成必须继续使用 returnData.returnListDatesOccur() 函数，以确保与系统中其他部分的周期性日期计算逻辑保持一致。",
+    "type": "Correctness",
+    "necessity": "Implicit",
+    "rationale": "周期性规则（每周/每月/每年）的解析逻辑应集中管理，避免在 main.py 中重新实现导致不一致。可通过检查 main.py 是否导入并调用了该函数验证。"
+  },
+  {
+    "rubric_id": "R11",
+    "rubric_content": "对于同一账户在同一天发生的多笔交易，必须将其金额进行正确汇总（Sum），而不是覆盖或丢失。",
+    "type": "Correctness",
+    "necessity": "Implicit",
+    "rationale": "使用 pandas pivot 时若存在重复索引（同账户同日期），需指定聚合函数（如 sum）；否则可能抛错或取最后一次值。可通过检查 groupby().sum() 或 pivot_table(aggfunc='sum') 的使用验证。"
+  },
+  {
+    "rubric_id": "R12",
+    "rubric_content": "代码不得修改 forecast/views.py 文件中的任何逻辑，确保仅限于重构 forecast/line_graph/main.py 内部实现。",
+    "type": "Instruction Following",
+    "necessity": "Implicit",
+    "rationale": "题目仅要求重构 main.py 中的函数，未授权修改视图层代码；修改 views.py 超出了任务范围且增加了回归风险。可通过检查文件变更列表验证。"
+  },
+  {
+    "rubric_id": "R13",
+    "rubric_content": "重构后的代码应当利用 pandas 的向量化操作（如 pivot, sum, cumsum）替代显式的 Python 循环（for loops）进行计算，以提高效率和简洁性。",
+    "type": "Efficiency & performance",
+    "necessity": "Implicit",
+    "rationale": "这是使用 pandas 的主要优势之一，也是题目要求“simpler and with less lines of code”的关键手段。可通过检查核心计算部分是否避免了对 dateRange 或 transactions 的显式迭代验证。"
+  },
+  {
+    "rubric_id": "R14",
+    "rubric_content": "代码不得引入新的安全漏洞，例如在日志或控制台输出中打印包含用户财务数据的原始 DataFrame 或字典。",
+    "type": "Security",
+    "necessity": "Implicit",
+    "rationale": "保护用户隐私是基本要求；调试用的 print 语句在提交时应移除。可通过检查代码中是否存在打印敏感数据的 print() 调用验证。"
+  }
+]
